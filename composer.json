@@ -37,6 +37,11 @@
     "minimum-stability": "dev",
     "prefer-stable": true,
     "replace": {
-        "netgen/layouts-ibexa-relation-list-query": "*"
+        "netgen/layouts-ibexa-relation-list-query": "self.version"
+    },
+    "extra": {
+        "branch-alias": {
+            "dev-ibexa6": "3.0.x-dev"
+        }
     }
 }
