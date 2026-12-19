@@ -11,7 +11,7 @@
     ],
     "require": {
         "php": "^8.4",
-        "se7enxweb/layouts-ibexa": "dev-ibexa6"
+        "se7enxweb/layouts-ibexa": "^3.0"
     },
     "require-dev": {
         "netgen/layouts-coding-standard": "^3.0",
