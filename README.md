@@ -1,6 +1,6 @@
-# Netgen Layouts query based on relation list field type for Ibexa CMS
+# Exponential Platform Layouts query based on relation list field type for Ibexa CMS
 
-This bundle provides Netgen Layouts query that makes it possible to add items to
+This bundle provides Exponential Platform Layouts query that makes it possible to add items to
 block via relation list field type available in any content in Ibexa CMS
 CMS.
 
