@@ -8,10 +8,9 @@ use Ibexa\Contracts\Core\Repository\ContentService;
 use Ibexa\Contracts\Core\Repository\LocationService;
 use Ibexa\Contracts\Core\Repository\SearchService;
 use Ibexa\Contracts\Core\Repository\Values\Content\LocationQuery;
+use Ibexa\Contracts\Core\Repository\Values\Content\Query as IbexaQuery;
 use Ibexa\Contracts\Core\Repository\Values\Content\Query\Criterion;
 use Ibexa\Contracts\Core\Repository\Values\Content\Query\SortClause;
-use Ibexa\Contracts\Core\Repository\Values\Content\Search\SearchHit;
-use Ibexa\Contracts\Core\Repository\Values\ValueObject;
 use Netgen\Layouts\API\Values\Collection\Query;
 use Netgen\Layouts\Collection\QueryType\QueryTypeHandlerInterface;
 use Netgen\Layouts\Ibexa\ContentProvider\ContentProviderInterface;
@@ -20,7 +19,6 @@ use Netgen\Layouts\Ibexa\RelationListQuery\Handler\Traits\SelectedContentTrait;
 use Netgen\Layouts\Parameters\ParameterBuilderInterface;
 use Netgen\Layouts\Parameters\ParameterType;
 
-use function array_map;
 use function count;
 use function is_array;
 
@@ -32,7 +30,7 @@ final class ReverseRelationListQueryHandler implements QueryTypeHandlerInterface
     use SelectedContentTrait;
 
     /**
-     * @var class-string[]
+     * @var array<string, class-string<\Ibexa\Contracts\Core\Repository\Values\Content\Query\SortClause>>
      */
     private static array $sortClauses = [
         'default' => SortClause\DatePublished::class,
@@ -47,8 +45,8 @@ final class ReverseRelationListQueryHandler implements QueryTypeHandlerInterface
         private ContentService $contentService,
         private SearchService $searchService,
     ) {
-        $this->setLocationService($locationService);
-        $this->setContentProvider($contentProvider);
+        $this->locationService = $locationService;
+        $this->contentProvider = $contentProvider;
     }
 
     public function buildParameters(ParameterBuilderInterface $builder): void
@@ -90,8 +88,8 @@ final class ReverseRelationListQueryHandler implements QueryTypeHandlerInterface
             [
                 'required' => true,
                 'options' => [
-                    'Descending' => LocationQuery::SORT_DESC,
-                    'Ascending' => LocationQuery::SORT_ASC,
+                    'Descending' => IbexaQuery::SORT_DESC,
+                    'Ascending' => IbexaQuery::SORT_ASC,
                 ],
             ],
         );
@@ -161,13 +159,9 @@ final class ReverseRelationListQueryHandler implements QueryTypeHandlerInterface
 
         $searchResult = $this->searchService->findLocations($locationQuery);
 
-        /** @var \Ibexa\Contracts\Core\Repository\Values\Content\Location[] $locations */
-        $locations = array_map(
-            static fn (SearchHit $searchHit): ValueObject => $searchHit->valueObject,
-            $searchResult->searchHits,
-        );
-
-        return $locations;
+        foreach ($searchResult->searchHits as $searchHit) {
+            yield $searchHit->valueObject;
+        }
     }
 
     public function getCount(Query $query): int
@@ -187,7 +181,7 @@ final class ReverseRelationListQueryHandler implements QueryTypeHandlerInterface
 
     public function isContextual(Query $query): bool
     {
-        return $query->getParameter('use_current_location')->getValue() === true;
+        return $query->getParameter('use_current_location')->value === true;
     }
 
     /**
@@ -225,34 +219,34 @@ final class ReverseRelationListQueryHandler implements QueryTypeHandlerInterface
         ?int $limit = null,
     ): LocationQuery {
         $locationQuery = new LocationQuery();
-        $sortType = $query->getParameter('sort_type')->getValue() ?? 'default';
-        $sortDirection = $query->getParameter('sort_direction')->getValue() ?? LocationQuery::SORT_DESC;
+        $sortType = $query->getParameter('sort_type')->value ?? 'default';
+        $sortDirection = $query->getParameter('sort_direction')->value ?? IbexaQuery::SORT_DESC;
 
         $criteria = [
             new Criterion\ContentId($reverseRelatedContentIds),
             new Criterion\Visibility(Criterion\Visibility::VISIBLE),
         ];
 
-        if ($query->getParameter('only_main_locations')->getValue() === true) {
+        if ($query->getParameter('only_main_locations')->value === true) {
             $criteria[] = new Criterion\Location\IsMainLocation(
                 Criterion\Location\IsMainLocation::MAIN,
             );
         }
 
-        if ($query->getParameter('filter_by_content_type')->getValue() === true) {
+        if ($query->getParameter('filter_by_content_type')->value === true) {
             /** @var string[]|null $contentTypes */
-            $contentTypes = $query->getParameter('content_types')->getValue();
+            $contentTypes = $query->getParameter('content_types')->value;
             if (is_array($contentTypes) && count($contentTypes) > 0) {
                 $contentTypeFilter = new Criterion\ContentTypeIdentifier($contentTypes);
 
-                if ($query->getParameter('content_types_filter')->getValue() === 'exclude') {
+                if ($query->getParameter('content_types_filter')->value === 'exclude') {
                     $contentTypeFilter = new Criterion\LogicalNot($contentTypeFilter);
                 }
 
                 $criteria[] = $contentTypeFilter;
             }
 
-            $fieldDefinitionIdentifier = $query->getParameter('field_definition_identifier')->getValue();
+            $fieldDefinitionIdentifier = $query->getParameter('field_definition_identifier')->value;
             $selectedContent = $this->getSelectedContent($query);
 
             if ($fieldDefinitionIdentifier !== null && $selectedContent !== null) {
@@ -274,7 +268,6 @@ final class ReverseRelationListQueryHandler implements QueryTypeHandlerInterface
             }
         }
 
-        /** @var \Ibexa\Contracts\Core\Repository\Values\Content\Query\SortClause $sortClause */
         $sortClause = new self::$sortClauses[$sortType]($sortDirection);
         $locationQuery->sortClauses = [$sortClause];
 

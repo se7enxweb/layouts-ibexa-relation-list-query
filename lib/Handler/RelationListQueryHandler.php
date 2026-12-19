@@ -8,10 +8,10 @@ use Ibexa\Contracts\Core\Repository\LocationService;
 use Ibexa\Contracts\Core\Repository\SearchService;
 use Ibexa\Contracts\Core\Repository\Values\Content\Location;
 use Ibexa\Contracts\Core\Repository\Values\Content\LocationQuery;
+use Ibexa\Contracts\Core\Repository\Values\Content\Query as IbexaQuery;
 use Ibexa\Contracts\Core\Repository\Values\Content\Query\Criterion;
 use Ibexa\Contracts\Core\Repository\Values\Content\Query\SortClause;
 use Ibexa\Contracts\Core\Repository\Values\Content\Search\SearchHit;
-use Ibexa\Contracts\Core\Repository\Values\ValueObject;
 use Ibexa\Core\FieldType\RelationList\Value as RelationListValue;
 use Netgen\Layouts\API\Values\Collection\Query;
 use Netgen\Layouts\Collection\QueryType\QueryTypeHandlerInterface;
@@ -36,7 +36,7 @@ final class RelationListQueryHandler implements QueryTypeHandlerInterface
     use SelectedContentTrait;
 
     /**
-     * @var class-string[]
+     * @var array<array-key, class-string<\Ibexa\Contracts\Core\Repository\Values\Content\Query\SortClause>>
      */
     private static array $sortClauses = [
         'default' => SortClause\DatePublished::class,
@@ -60,8 +60,8 @@ final class RelationListQueryHandler implements QueryTypeHandlerInterface
         ContentProviderInterface $contentProvider,
         private SearchService $searchService,
     ) {
-        $this->setLocationService($locationService);
-        $this->setContentProvider($contentProvider);
+        $this->locationService = $locationService;
+        $this->contentProvider = $contentProvider;
     }
 
     public function buildParameters(ParameterBuilderInterface $builder): void
@@ -112,8 +112,8 @@ final class RelationListQueryHandler implements QueryTypeHandlerInterface
             [
                 'required' => true,
                 'options' => [
-                    'Descending' => LocationQuery::SORT_DESC,
-                    'Ascending' => LocationQuery::SORT_ASC,
+                    'Descending' => IbexaQuery::SORT_DESC,
+                    'Ascending' => IbexaQuery::SORT_ASC,
                 ],
             ],
         );
@@ -161,8 +161,8 @@ final class RelationListQueryHandler implements QueryTypeHandlerInterface
     public function getValues(Query $query, int $offset = 0, ?int $limit = null): iterable
     {
         $relatedContentIds = $this->getRelatedContentIds($query);
-        $sortType = $query->getParameter('sort_type')->getValue() ?? 'default';
-        $sortDirection = $query->getParameter('sort_direction')->getValue() ?? LocationQuery::SORT_DESC;
+        $sortType = $query->getParameter('sort_type')->value ?? 'default';
+        $sortDirection = $query->getParameter('sort_direction')->value ?? IbexaQuery::SORT_DESC;
 
         if (count($relatedContentIds) === 0) {
             return [];
@@ -176,9 +176,8 @@ final class RelationListQueryHandler implements QueryTypeHandlerInterface
 
         $searchResult = $this->searchService->findLocations($locationQuery);
 
-        /** @var \Ibexa\Contracts\Core\Repository\Values\Content\Location[] $locations */
         $locations = array_map(
-            static fn (SearchHit $searchHit): ValueObject => $searchHit->valueObject,
+            static fn (SearchHit $searchHit): Location => $searchHit->valueObject,
             $searchResult->searchHits,
         );
 
@@ -206,13 +205,13 @@ final class RelationListQueryHandler implements QueryTypeHandlerInterface
 
     public function isContextual(Query $query): bool
     {
-        return $query->getParameter('use_current_location')->getValue() === true;
+        return $query->getParameter('use_current_location')->value === true;
     }
 
     /**
      * Sort given $locations as defined by the given $relatedContentIds.
      *
-     * @param int[]|string[] $relatedContentIds
+     * @param int[] $relatedContentIds
      * @param \Ibexa\Contracts\Core\Repository\Values\Content\Location[] $locations
      */
     private function sortLocationsByField(
@@ -229,7 +228,7 @@ final class RelationListQueryHandler implements QueryTypeHandlerInterface
                     return 0;
                 }
 
-                if ($sortDirection === LocationQuery::SORT_ASC) {
+                if ($sortDirection === IbexaQuery::SORT_ASC) {
                     return $sortMap[$location1->contentId] <=> $sortMap[$location2->contentId];
                 }
 
@@ -251,7 +250,7 @@ final class RelationListQueryHandler implements QueryTypeHandlerInterface
             return [];
         }
 
-        $field = $content->getField($query->getParameter('field_definition_identifier')->getValue());
+        $field = $content->getField($query->getParameter('field_definition_identifier')->value);
         if ($field === null || !$field->value instanceof RelationListValue) {
             return [];
         }
@@ -272,8 +271,8 @@ final class RelationListQueryHandler implements QueryTypeHandlerInterface
         ?int $limit = null,
     ): LocationQuery {
         $locationQuery = new LocationQuery();
-        $sortType = $query->getParameter('sort_type')->getValue() ?? 'default';
-        $sortDirection = $query->getParameter('sort_direction')->getValue() ?? LocationQuery::SORT_DESC;
+        $sortType = $query->getParameter('sort_type')->value ?? 'default';
+        $sortDirection = $query->getParameter('sort_direction')->value ?? IbexaQuery::SORT_DESC;
 
         if ($sortType === 'defined_by_field') {
             $relatedContentIds = array_slice($relatedContentIds, $offset, $limit);
@@ -284,19 +283,19 @@ final class RelationListQueryHandler implements QueryTypeHandlerInterface
             new Criterion\Visibility(Criterion\Visibility::VISIBLE),
         ];
 
-        if ($query->getParameter('only_main_locations')->getValue() === true) {
+        if ($query->getParameter('only_main_locations')->value === true) {
             $criteria[] = new Criterion\Location\IsMainLocation(
                 Criterion\Location\IsMainLocation::MAIN,
             );
         }
 
-        if ($query->getParameter('filter_by_content_type')->getValue() === true) {
+        if ($query->getParameter('filter_by_content_type')->value === true) {
             /** @var string[]|null $contentTypes */
-            $contentTypes = $query->getParameter('content_types')->getValue();
+            $contentTypes = $query->getParameter('content_types')->value;
             if (is_array($contentTypes) && count($contentTypes) > 0) {
                 $contentTypeFilter = new Criterion\ContentTypeIdentifier($contentTypes);
 
-                if ($query->getParameter('content_types_filter')->getValue() === 'exclude') {
+                if ($query->getParameter('content_types_filter')->value === 'exclude') {
                     $contentTypeFilter = new Criterion\LogicalNot($contentTypeFilter);
                 }
 
@@ -315,7 +314,6 @@ final class RelationListQueryHandler implements QueryTypeHandlerInterface
         }
 
         if ($sortType !== 'defined_by_field') {
-            /** @var \Ibexa\Contracts\Core\Repository\Values\Content\Query\SortClause $sortClause */
             $sortClause = new self::$sortClauses[$sortType]($sortDirection);
             $locationQuery->sortClauses = [$sortClause];
         }
